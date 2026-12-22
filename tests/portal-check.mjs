@@ -13,6 +13,7 @@
  */
 import { build } from "esbuild";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
+import vm from "node:vm";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -372,6 +373,46 @@ async function testBrokenD1AndWeirdUsers() {
     await Promise.allSettled(ctx.waits);
 }
 
+async function testDashboardRedesign() {
+    console.log("\n[5] Admin dashboard redesign (Reza Panel obsidian + cyan)");
+    const worker = await loadWorker();
+    const dashHtml = await readFile(path.join(ROOT, "dashboard.html"), "utf8");
+    const env = {
+        IOT_DB: new MockD1(seededMap()),
+        ASSETS: { fetch: async () => new Response(dashHtml, { status: 200, headers: { "content-type": "text/html" } }) },
+    };
+    const ctx = makeCtx();
+    const r = await worker.fetch(req("/sync/dash", BROWSER_HEADERS), env, ctx);
+    const html = await r.text();
+    check("/sync/dash serves the dashboard HTML (200, text/html)", r.status === 200 && (r.headers.get("content-type") || "").includes("text/html"), r.status);
+    check("version placeholder resolved in served dashboard", html.includes("v3.1.0") && !html.includes("__CURRENT_VERSION__"));
+    check("DB warning placeholder resolved when IOT_DB is bound", !html.includes("__HAS_DB_WARNING__"));
+
+    // Split login screen (Reza Panel look)
+    check("split login screen markup present", html.includes('id="login-box"') && html.includes("Welcome back") && html.includes("ورود به پنل") && html.includes('id="pwd"') && html.includes('onclick="doLogin()"') && html.includes("Private, short sessions") && html.includes("Protected at rest") && html.includes("@Reza_S86"));
+    check("split login wired to existing auth JS (pwd / err-msg / doLogin / rpTogglePassword)", html.includes('id="pwd"') && html.includes('id="err-msg"') && html.includes("async function doLogin(") && html.includes("function rpTogglePassword(") && html.includes("getElementById('pwd').addEventListener('keypress'"));
+    check("login card has Telegram footer link", html.includes('href="https://t.me/Reza_S86"'));
+
+    // Theme / CSS
+    check("obsidian + cyan theme tokens present", html.includes("--color-primary:#2dd4bf") && html.includes("--rp-bg") && html.includes("#0a0e14") && html.includes("#38bdf8") && html.includes("#34d399") && html.includes("#fb7185"));
+    check("inline SVG topographic contour background embedded", html.includes("data:image/svg+xml;base64,") && html.includes('id="rp-bg"'));
+    check("Reza Panel dashboard shell present (topbar, nav rail, page head)", html.includes('class="rp-topbar"') && html.includes("rp-rail") && html.includes("rp-page-head") && html.includes("btn-logout-desktop") && html.includes('id="telegram-link-btn"'));
+    check("all 8 desktop nav tabs kept with .nav-item hook", (html.match(/class="nav-item/g) || []).length >= 8 && ["tab-overview", "tab-info", "tab-network", "tab-settings", "tab-advanced", "tab-logs", "tab-users", "tab-help"].every(id => html.includes('id="' + id + '"')));
+    check("legacy JS hook IDs preserved", ["dash-box", "view-title", "view-overview", "view-info", "view-network", "view-settings", "view-advanced", "view-users", "view-add-user", "view-edit-user", "view-logs", "view-help", "tbl-users", "ov-total-users", "ov-total-traffic", "ov-today-traffic", "ov-active-conns", "usage-metrics-container", "cfg-ips", "cfg-relay", "cfg-nat64", "cfg-custom-routing", "cfg-upstream", "cfg-tg-token", "cfg-tg-chat", "cfg-auto-update", "confirm-modal", "qr-modal", "faq-list"].every(id => html.includes('id="' + id + '"')));
+    check("old purple/indigo palette tokens removed", !/bg-violet-|text-violet-|bg-indigo-|text-indigo-|bg-purple-|text-purple-|#3B82F6|#8B5CF6/.test(html));
+
+    // Inline JS syntax check
+    const scripts = [...dashHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
+    let syntaxOk = scripts.length >= 2;
+    let syntaxErr = scripts.length < 2 ? ("expected >=2 inline scripts, got " + scripts.length) : "";
+    scripts.forEach((code, idx) => {
+        try { new vm.Script(code, { filename: "dashboard-inline-" + idx + ".js" }); }
+        catch (e) { syntaxOk = false; syntaxErr = "script#" + idx + ": " + e.message; }
+    });
+    check("dashboard.html inline scripts parse with zero syntax errors", syntaxOk, syntaxErr);
+    await Promise.allSettled(ctx.waits);
+}
+
 async function testModuleSyntaxAndAssets() {
     console.log("\n[4] Built bundle + portal asset sanity");
     const bundleSrc = await readFile(outFile, "utf8");
@@ -384,6 +425,7 @@ try {
     await testMissingDbBinding();
     await testBrokenD1AndWeirdUsers();
     await testModuleSyntaxAndAssets();
+    await testDashboardRedesign();
 } catch (e) {
     failed++;
     failures.push("UNCAUGHT: " + (e && e.stack || e));
