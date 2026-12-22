@@ -67,7 +67,7 @@ let singboxTemplate = DEFAULT_SINGBOX_TEMPLATE;
 let VTemplate = DEFAULT_V_TEMPLATE;
 
 export async function fetchTemplates() {
-    const repo = state.sysConfig.githubRepo || "itsyebekhe/nahan";
+    const repo = state.sysConfig.githubRepo || "reza1reza2r/reza-nahan";
     if (!clashTemplate) {
         try {
             const res = await fetchT(`https://raw.githubusercontent.com/${repo}/main/clash.yml`);
@@ -101,13 +101,12 @@ export function getCustomRouting() {
     return { domains, ips, geoips, geosites };
 }
 
-export async function buildUriProfile(hostName, targetSub = null, allowInsecure = false) {
-    const lines = [];
-    const fakeNames = getFakeConfigNames(targetSub);
-    fakeNames.forEach((name) => {
-        lines.push(`trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:1080?security=none#${encodeURIComponent(name)}`);
-    });
-
+/**
+ * Returns the real proxy entries (name + protocol + URI) for URI/Base64 export.
+ * Used by buildUriProfile() and by the Reza Panel browser portal config list.
+ */
+export async function buildUriProfileEntries(hostName, targetSub = null, allowInsecure = false) {
+    const entries = [];
     const unified = await generateUnifiedProxies(hostName, targetSub, allowInsecure);
     const reqPath = encodeURI(`/${state.sysConfig.apiRoute}`);
 
@@ -117,17 +116,31 @@ export async function buildUriProfile(hostName, targetSub = null, allowInsecure 
         ext += `&allowInsecure=${allowInsecure ? "1" : "0"}`;
         ext += buildSegFragmentParam(p.profile);
         ext += buildTlsMaskParam(p.profile);
+        const geoLabel = p.geo && p.geo.country ? `${p.geo.flag || ""} ${p.geo.country}`.trim() : "";
+        const label = [geoLabel, `${p.server}:${p.port}`].filter(Boolean).join(" · ");
 
         if (p.proto === "vless") {
-            lines.push(`${getAlpha()}://${p.uuid}@${p.server}:${p.port}?encryption=none&${ext}#${p.tag}`);
+            entries.push({ name: p.tag, proto: "vless", label, uri: `${getAlpha()}://${p.uuid}@${p.server}:${p.port}?encryption=none&${ext}#${p.tag}` });
         } else {
             const trExt = `security=${p.tls ? "tls" : "none"}&sni=${p.servername}&fp=${state.sysConfig.agent}&type=ws&host=${p.servername}&path=${encodeURIComponent(p.path)}&allowInsecure=${allowInsecure ? "1" : "0"}${state.sysConfig.enableOpt2 ? "&pbk=enabled" : ""}${buildSegFragmentParam(p.profile)}${buildTlsMaskParam(p.profile)}`;
-            lines.push(`${getBeta()}://${p.password}@${p.server}:${p.port}?${trExt}#${p.tag}`);
+            entries.push({ name: p.tag, proto: "trojan", label, uri: `${getBeta()}://${p.password}@${p.server}:${p.port}?${trExt}#${p.tag}` });
         }
     });
 
     const parsedUpstream = parseVlessUri(state.sysConfig.upstreamUri);
-    if (parsedUpstream) lines.unshift(parsedUpstream.raw);
+    if (parsedUpstream) entries.unshift({ name: parsedUpstream.name || "Upstream", proto: "vless", label: "Upstream", uri: parsedUpstream.raw });
+    return entries;
+}
+
+export async function buildUriProfile(hostName, targetSub = null, allowInsecure = false) {
+    const lines = [];
+    const fakeNames = getFakeConfigNames(targetSub);
+    fakeNames.forEach((name) => {
+        lines.push(`trojan://00000000-0000-0000-0000-000000000000@127.0.0.1:1080?security=none#${encodeURIComponent(name)}`);
+    });
+
+    const entries = await buildUriProfileEntries(hostName, targetSub, allowInsecure);
+    entries.forEach((e) => lines.push(e.uri));
     return lines.join("\n");
 }
 

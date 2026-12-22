@@ -11,17 +11,24 @@ import {
     NAHAN_RUNNER_LEASE_TTL_MS,
 } from "./config.js";
 
+const initializedDbs = new WeakSet();
+
 export async function d1Init(env) {
-    if (env.IOT_DB && !env.IOT_DB_INITIALIZED) {
+    try {
+        if (!env || !env.IOT_DB) return;
+        let db = null;
+        try { db = env.IOT_DB; } catch (e) { return; }
+        if (!db || initializedDbs.has(db)) return;
         try {
-            await env.IOT_DB.prepare(
-                "CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value TEXT)",
-            ).run();
-            env.IOT_DB_INITIALIZED = true;
-        } catch (e) {
-            env.IOT_DB_INITIALIZED = true;
-        }
-    }
+            if (typeof db.prepare === "function") {
+                await db.prepare(
+                    "CREATE TABLE IF NOT EXISTS kv_store (key TEXT PRIMARY KEY, value TEXT)",
+                ).run();
+            }
+        } catch (e) {}
+        try { initializedDbs.add(db); } catch (e) {}
+        try { env.IOT_DB_INITIALIZED = true; } catch (e) {}
+    } catch (e) {}
 }
 
 export async function d1Get(env, key) {
@@ -206,6 +213,7 @@ let sysUsageLoading = null;
 let backupIpLoading = null;
 
 export async function loadSysConfig(env, ctx = null) {
+    if (!env || typeof env !== "object") env = {};
     const now = Date.now();
     if (env.IOT_DB) {
         if (now - state.sysConfigCacheTime > CACHE_TTL_CONFIG) {

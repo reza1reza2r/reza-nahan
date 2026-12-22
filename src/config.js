@@ -1,8 +1,16 @@
 /*
  * Project Nahan - System Configuration & State Management
+ * Reza Panel edition (https://t.me/Reza_S86)
  */
 
 export const CURRENT_VERSION = "3.1.0";
+
+export const REZA_BRAND = {
+    name: "Reza Panel",
+    upper: "REZA PANEL",
+    channelUrl: "https://t.me/Reza_S86",
+    channelLabel: "t.me/Reza_S86",
+};
 
 export const getAlpha = () => String.fromCharCode(118, 108, 101, 115, 115); // vless
 export const getBeta = () => String.fromCharCode(116, 114, 111, 106, 97, 110); // trojan
@@ -37,7 +45,7 @@ export const SYSTEM_DEFAULTS = {
     cfWorkerName: "",
     isPaused: false,
     silentAlerts: false,
-    githubRepo: "itsyebekhe/nahan",
+    githubRepo: "reza1reza2r/reza-nahan",
     nameStrategy: "default",
     namePrefix: "Core",
     tgBotLang: "fa",

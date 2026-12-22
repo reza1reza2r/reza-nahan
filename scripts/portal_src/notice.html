@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark" data-lang="fa">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>__BK_BRAND_UPPER__ · __BK_PAGE_TITLE__</title>
+<script>try{var h=document.documentElement,t=localStorage.getItem('reza_sub_theme'),l=localStorage.getItem('reza_sub_lang');if(t==='light'||t==='dark')h.setAttribute('data-theme',t);if(l==='en'||l==='fa'){h.setAttribute('data-lang',l);h.setAttribute('lang',l);h.setAttribute('dir',l==='fa'?'rtl':'ltr');}}catch(e){}</script>
+<style>__BK_CSS__</style>
+</head>
+<body>
+<main class="status-shell">
+  <header class="topbar glass">
+    <div class="who">
+      <span class="icon-box clock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.6V12l2.9 1.9"/></svg></span>
+      <div class="who-text">
+        <b class="who-name">__BK_BRAND_UPPER__</b>
+        <span class="who-sub">پنل اشتراک · Subscription Panel</span>
+      </div>
+    </div>
+    <div class="tools">
+      <a class="icon-box tg-btn" href="__BK_CHANNEL_URL__" target="_blank" rel="noopener" aria-label="Telegram" title="Telegram"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.04 15.47l-.38 5.39c.54 0 .78-.23 1.06-.51l2.55-2.44 5.28 3.87c.97.53 1.66.25 1.92-.9L22.9 5.3c.31-1.44-.52-2.1-1.47-1.74L3.3 10.9c-1.43.56-1.41 1.37-.25 1.73l4.63 1.45L18.44 6.9c.5-.33.96-.15.58.18l-9.98 9.39z"/></svg></a>
+      <button type="button" class="icon-box theme-btn" id="themeBtn" aria-label="تغییر تم" title="تیره / روشن">
+        <svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.6v2.1M12 19.3v2.1M4.9 4.9l1.5 1.5M17.6 17.6l1.5 1.5M2.6 12h2.1M19.3 12h2.1M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5"/></svg>
+        <svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.3 8.3 0 0 1 9.4 4 8.5 8.5 0 1 0 20 14.6z"/></svg>
+      </button>
+      <button type="button" class="icon-box lang-btn" id="langBtn" aria-label="تغییر زبان" title="فارسی / English">FA</button>
+    </div>
+  </header>
+
+  <section class="card status-card">
+    <div class="status-icon __BK_TONE__">__BK_ICON__</div>
+    <span class="pill status disabled"><i class="dot"></i><span id="pillText">__BK_PILL_FA__</span></span>
+    <h1 class="status-title" id="noticeTitle">__BK_TITLE_FA__</h1>
+    <div class="status-body" id="noticeBody" style="display:flex;flex-direction:column;gap:10px">
+      <p style="margin:0" id="noticeFa">__BK_BODY_FA__</p>
+      <p style="margin:0;direction:ltr;text-align:left" id="noticeEn">__BK_BODY_EN__</p>
+    </div>
+    __BK_NOTICE_EXTRA__
+    <a class="btn-status" href="__BK_CHANNEL_URL__" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.04 15.47l-.38 5.39c.54 0 .78-.23 1.06-.51l2.55-2.44 5.28 3.87c.97.53 1.66.25 1.92-.9L22.9 5.3c.31-1.44-.52-2.1-1.47-1.74L3.3 10.9c-1.43.56-1.41 1.37-.25 1.73l4.63 1.45L18.44 6.9c.5-.33.96-.15.58.18l-9.98 9.39z"/></svg>
+      <span id="tgCta">پیام در تلگرام · Message on Telegram</span>
+    </a>
+    <p class="status-brand">__BK_BRAND_UPPER__</p>
+  </section>
+  <p class="status-foot">__BK_CHANNEL_LABEL__</p>
+</main>
+<script>
+(function () {
+  var T = __BK_NOTICE_JSON__;
+  var html = document.documentElement;
+  var LS_T = 'reza_sub_theme', LS_L = 'reza_sub_lang';
+  function $(id) { return document.getElementById(id); }
+  function apply() {
+    var lang = html.getAttribute('data-lang') === 'en' ? 'en' : 'fa';
+    var d = T[lang] || T.fa;
+    if ($('pillText')) $('pillText').textContent = d.pill;
+    if ($('noticeTitle')) $('noticeTitle').textContent = d.title;
+    if ($('telegramLabel')) $('telegramLabel').textContent = d.tg;
+  }
+  var tb = $('themeBtn');
+  if (tb) tb.addEventListener('click', function () {
+    var next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    try { localStorage.setItem(LS_T, next); } catch (e) {}
+  });
+  var lb = $('langBtn');
+  var cur = html.getAttribute('data-lang') === 'en' ? 'en' : 'fa';
+  if (lb) lb.textContent = cur === 'fa' ? 'FA' : 'EN';
+  if (lb) lb.addEventListener('click', function () {
+    var next = (html.getAttribute('data-lang') === 'en') ? 'fa' : 'en';
+    html.setAttribute('data-lang', next);
+    html.setAttribute('lang', next);
+    html.setAttribute('dir', next === 'fa' ? 'rtl' : 'ltr');
+    lb.textContent = next === 'fa' ? 'FA' : 'EN';
+    apply();
+    try { localStorage.setItem(LS_L, next); } catch (e) {}
+  });
+  apply();
+})();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Nahan Gateway - Automated Cloudflare Deployer (Python CLI)
+Reza Panel - Automated Cloudflare Deployer (Python CLI)
 Automates:
   1. System checks (Node.js, npm, git)
   2. Project download / repository setup (if needed)
@@ -36,7 +36,7 @@ def make_http_request(url, headers=None, data=None, method=None, timeout=15):
     """
     req_headers = headers or {}
     if "User-Agent" not in req_headers:
-        req_headers["User-Agent"] = "Mozilla/5.0 (Nahan-Deployer)"
+        req_headers["User-Agent"] = "Mozilla/5.0 (Reza-Panel-Deployer)"
 
     req = urllib.request.Request(url, headers=req_headers, data=data, method=method)
 
@@ -89,9 +89,9 @@ RED = "\033[91m"
 BOLD = "\033[1m"
 RESET = "\033[0m"
 
-DEFAULT_REPO = "https://github.com/itsyebekhe/nahan.git"
-DEFAULT_PROJECT_NAME = "nahan-gateway"
-DEFAULT_D1_NAME = "nahan-db"
+DEFAULT_REPO = "https://github.com/reza1reza2r/reza-nahan.git"
+DEFAULT_PROJECT_NAME = "reza-panel"
+DEFAULT_D1_NAME = "reza-panel-db"
 
 
 def print_banner():
@@ -183,7 +183,7 @@ def ensure_project_files(target_dir="."):
         return
 
     log_warn(f"worker.js not found in '{target_dir}'.")
-    choice = input(f"{YELLOW}Would you like to download/pull Nahan repository files from GitHub? (y/n) [y]: {RESET}").strip().lower()
+    choice = input(f"{YELLOW}Would you like to download/pull Reza Panel repository files from GitHub? (y/n) [y]: {RESET}").strip().lower()
     if choice in ("", "y", "yes"):
         repo_url = input(f"Enter repository Git URL [{DEFAULT_REPO}]: ").strip() or DEFAULT_REPO
         
@@ -196,7 +196,7 @@ def ensure_project_files(target_dir="."):
         log_info(f"Downloading project files from {zip_url}...")
         import zipfile, io, tempfile, shutil
         try:
-            with make_http_request(zip_url, headers={"User-Agent": "Mozilla/5.0 (Nahan-Deployer)"}, timeout=30) as resp:
+            with make_http_request(zip_url, headers={"User-Agent": "Mozilla/5.0 (Reza-Panel-Deployer)"}, timeout=30) as resp:
                 zip_data = resp.read()
 
             with zipfile.ZipFile(io.BytesIO(zip_data)) as zf:
@@ -645,12 +645,12 @@ def update_wrangler_toml_for_pages(database_id=None, project_name=DEFAULT_PROJEC
     if not os.path.exists("wrangler.toml"):
         base_toml = f"""name = "{project_name}"
 pages_build_output_dir = "dist_pages"
-compatibility_date = "2024-03-01"
+compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "IOT_DB"
-database_name = "nahan-db"
+database_name = "reza-panel-db"
 database_id = "{database_id or 'YOUR_D1_DATABASE_ID_HERE'}"
 """
         with open("wrangler.toml", "w", encoding="utf-8") as f:
@@ -850,7 +850,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [[d1_databases]]
 binding = "IOT_DB"
-database_name = "nahan-db"
+database_name = "reza-panel-db"
 database_id = "{database_id}"
 """
         with open(os.path.join(dist_dir, "wrangler.toml"), "w", encoding="utf-8") as f:
@@ -874,7 +874,7 @@ database_id = "{database_id}"
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Nahan Gateway - Automated 1-Click Cloudflare Deployer",
+        description="Reza Panel - Automated 1-Click Cloudflare Deployer",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter
     )
     parser.add_argument("--target", choices=["worker", "pages"], default=None,

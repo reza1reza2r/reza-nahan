@@ -301,7 +301,7 @@ export async function deployWorkerToCloudflare(accountId, apiToken, workerName, 
 export async function handleUpdateApi(request, env, ctx) {
     try {
         const data = await request.json();
-        const repo = (state.sysConfig.githubRepo || "itsyebekhe/nahan").replace(/https?:\/\/github\.com\//, "").trim();
+        const repo = (state.sysConfig.githubRepo || "reza1reza2r/reza-nahan").replace(/https?:\/\/github\.com\//, "").trim();
         if (data.action === "check") {
             const res = await fetchT(`https://raw.githubusercontent.com/${repo}/main/version`);
             const remoteVer = res.ok ? (await res.text()).trim() : null;

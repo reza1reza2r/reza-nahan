@@ -1,15 +1,16 @@
-name = "nahan-gateway"
+name = "reza-panel"
 main = "worker.js"
-compatibility_date = "2024-03-01"
+# nodejs_compat + a recent compatibility_date are required for cloudflare:sockets & Nahan.
+compatibility_date = "2024-09-23"
 compatibility_flags = ["nodejs_compat"]
 
-# D1 Database binding for persistent configuration, users, usage tracking, and relay health
+# D1 Database binding for persistent configuration, users, usage tracking, and relay health.
+# Required: bind a D1 database as IOT_DB (the worker shows a bilingual setup guide if missing).
 [[d1_databases]]
 binding = "IOT_DB"
-database_name = "nahan-db"
+database_name = "reza-panel-db"
 database_id = "YOUR_D1_DATABASE_ID_HERE"
 
 # Optional environment variables
 [vars]
-# DASHBOARD_URL = "https://raw.githubusercontent.com/itsyebekhe/nahan/main/dashboard.html"
-# SUBSCRIPTION_URL = "https://raw.githubusercontent.com/itsyebekhe/nahan/main/subscription.html"
+# DASHBOARD_URL = "https://raw.githubusercontent.com/reza1reza2r/reza-nahan/main/dashboard.html"

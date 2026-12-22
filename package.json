@@ -1,9 +1,13 @@
 {
-  "name": "nahan-gateway",
+  "name": "reza-panel",
   "version": "3.1.0",
+  "description": "Reza Panel - Customized Nahan Gateway (Cloudflare Workers + D1) with Reza Panel subscription portal",
   "type": "module",
   "scripts": {
     "build": "node --check worker.js src/*.js src/**/*.js",
+    "bundle": "esbuild worker.js --bundle --format=esm --target=es2022 --external:cloudflare:* --external:node:* --outfile=worker.bundle.js",
+    "portal:assets": "python3 scripts/gen_portal_assets.py",
+    "test": "node tests/portal-check.mjs",
     "dev": "wrangler dev --port 3000 --ip 0.0.0.0",
     "deploy": "wrangler deploy",
     "deploy:cli": "python3 deploy.py",
@@ -11,6 +15,7 @@
     "decode": "python3 worker_convertor.py decode -i worker.encoded.js -o worker.decoded.js"
   },
   "devDependencies": {
+    "esbuild": "^0.24.0",
     "wrangler": "^3.57.1"
   }
 }

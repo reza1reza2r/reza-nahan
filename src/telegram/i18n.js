@@ -5,7 +5,7 @@
 export const botI18n = {
     en: {
         access_denied: "Access Denied!",
-        main_menu_title: "Project Nahan - Management Bot",
+        main_menu_title: "Reza Panel - Management Bot",
         panel_local_lbl: "🏠 Local Panel",
         panel_remote_lbl: "🌐 Remote Panel",
         sub_management: "Subscriber Management",
@@ -138,7 +138,7 @@ export const botI18n = {
     },
     fa: {
         access_denied: "دسترسی غیرمجاز!",
-        main_menu_title: "پروژه نهان - ربات مدیریت",
+        main_menu_title: "Reza Panel - ربات مدیریت",
         panel_local_lbl: "🏠 پنل محلی",
         panel_remote_lbl: "🌐 پنل ریموت",
         sub_management: "مدیریت مشترکین",
