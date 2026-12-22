@@ -374,7 +374,7 @@ async function testBrokenD1AndWeirdUsers() {
 }
 
 async function testDashboardRedesign() {
-    console.log("\n[5] Admin dashboard redesign (Reza Panel obsidian + cyan)");
+    console.log("\n[5] Admin dashboard v4 (4-tab top-pill shell, obsidian + cyan)");
     const worker = await loadWorker();
     const dashHtml = await readFile(path.join(ROOT, "dashboard.html"), "utf8");
     const env = {
@@ -388,18 +388,50 @@ async function testDashboardRedesign() {
     check("version placeholder resolved in served dashboard", html.includes("v3.1.0") && !html.includes("__CURRENT_VERSION__"));
     check("DB warning placeholder resolved when IOT_DB is bound", !html.includes("__HAS_DB_WARNING__"));
 
-    // Split login screen (Reza Panel look)
+    // Split login screen (Reza Panel look) — kept intact in v4
     check("split login screen markup present", html.includes('id="login-box"') && html.includes("Welcome back") && html.includes("ورود به پنل") && html.includes('id="pwd"') && html.includes('onclick="doLogin()"') && html.includes("Private, short sessions") && html.includes("Protected at rest") && html.includes("@Reza_S86"));
     check("split login wired to existing auth JS (pwd / err-msg / doLogin / rpTogglePassword)", html.includes('id="pwd"') && html.includes('id="err-msg"') && html.includes("async function doLogin(") && html.includes("function rpTogglePassword(") && html.includes("getElementById('pwd').addEventListener('keypress'"));
     check("login card has Telegram footer link", html.includes('href="https://t.me/Reza_S86"'));
+    check("v4 brand mark uses geometric icon, not the old lightning bolt path", !/class="brand-mark"[^>]*>\s*<svg[^>]*>[^<]*<path d="M13 10V3L4 14h7v7l9-11h-7z"/.test(html) && !html.includes('class="rp-brand-mark" aria-hidden="true">\n                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 10V3L4 14h7v7l9-11h-7z"/>'));
 
-    // Theme / CSS
-    check("obsidian + cyan theme tokens present", html.includes("--color-primary:#2dd4bf") && html.includes("--rp-bg") && html.includes("#0a0e14") && html.includes("#38bdf8") && html.includes("#34d399") && html.includes("#fb7185"));
-    check("inline SVG topographic contour background embedded", html.includes("data:image/svg+xml;base64,") && html.includes('id="rp-bg"'));
-    check("Reza Panel dashboard shell present (topbar, nav rail, page head)", html.includes('class="rp-topbar"') && html.includes("rp-rail") && html.includes("rp-page-head") && html.includes("btn-logout-desktop") && html.includes('id="telegram-link-btn"'));
-    check("all 8 desktop nav tabs kept with .nav-item hook", (html.match(/class="nav-item/g) || []).length >= 8 && ["tab-overview", "tab-info", "tab-network", "tab-settings", "tab-advanced", "tab-logs", "tab-users", "tab-help"].every(id => html.includes('id="' + id + '"')));
-    check("legacy JS hook IDs preserved", ["dash-box", "view-title", "view-overview", "view-info", "view-network", "view-settings", "view-advanced", "view-users", "view-add-user", "view-edit-user", "view-logs", "view-help", "tbl-users", "ov-total-users", "ov-total-traffic", "ov-today-traffic", "ov-active-conns", "usage-metrics-container", "cfg-ips", "cfg-relay", "cfg-nat64", "cfg-custom-routing", "cfg-upstream", "cfg-tg-token", "cfg-tg-chat", "cfg-auto-update", "confirm-modal", "qr-modal", "faq-list"].every(id => html.includes('id="' + id + '"')));
-    check("old purple/indigo palette tokens removed", !/bg-violet-|text-violet-|bg-indigo-|text-indigo-|bg-purple-|text-purple-|#3B82F6|#8B5CF6/.test(html));
+    // Theme / CSS (v4 obsidian #06090e + subtle cyan aura, hairline borders)
+    check("v4 obsidian + cyan theme tokens present", html.includes("#06090e") && html.includes("--rp-bg") && html.includes("--color-primary:#2dd4bf") && html.includes("#38bdf8") && html.includes("#34d399") && html.includes("#fb7185"));
+    check("inert topographic background node kept (#rp-bg)", html.includes('id="rp-bg"') && html.includes("data:image/svg+xml;base64,"));
+
+    // v4 top-pill navigation: exactly 4 tabs
+    check("v4 floating top bar + centered pill nav present", html.includes('class="v4-topbar"') && html.includes('id="v4-pill-nav"') && html.includes("v4-pill-thumb") && html.includes('class="rp-page-head"') && html.includes("btn-logout-desktop") && html.includes('id="telegram-link-btn"') && html.includes('id="lang-toggle"'));
+    const v4TabIds = [...html.matchAll(/id="tab-(dashboard|users|nodes|settings)"/g)].map(m => m[1]);
+    check("exactly 4 desktop tabs: dashboard, users, nodes, settings", html.includes('class="v4-tab is-active"') && (html.match(/class="v4-tab/g) || []).length === 4 && ["dashboard", "users", "nodes", "settings"].every(t => v4TabIds.includes(t)));
+    check("old 8-tab sidebar rail + .nav-item markup removed", !html.includes('class="rp-rail') && !html.includes("rp-nav flex-1") && !html.includes('class="nav-item'));
+    check("old Help/Logs/Info/Metrics tabs are not in the main nav", !html.includes('onclick="switchTab(\'help\')" id="tab-') && !html.includes('id="tab-overview"') && !html.includes('id="tab-info"') && !html.includes('id="tab-network"') && !html.includes('id="tab-advanced"') && !html.includes('id="tab-logs"'));
+    check("v4 mobile bottom pill nav has the same 4 tabs", html.includes('class="v4-mobile-nav"') && html.includes('id="v4-mobile-nav"') && (html.match(/class="v4-mob-tab/g) || []).length === 4 && ["dashboard", "users", "nodes", "settings"].every(t => html.includes('id="mob-tab-' + t + '"')) && !html.includes('class="md:hidden w-full mobile-bottom-nav'));
+
+    // Views & hidden/legacy relocation
+    check("4 main views exist (overview, users, nodes, settings)", ["view-overview", "view-users", "view-nodes", "view-settings"].every(id => html.includes('id="' + id + '"')));
+    check("legacy views remain in DOM for JS hooks (info, network, advanced, logs, help, add/edit user)", ["view-info", "view-network", "view-advanced", "view-logs", "view-help", "view-add-user", "view-edit-user", "dyn-profiles-container", "usage-metrics-container", "logs-container", "faq-list"].every(id => html.includes('id="' + id + '"')));
+    const nodesIdx = html.indexOf('id="view-nodes"');
+    const settingsIdx = html.indexOf('id="view-settings"');
+    const nodesBlock = html.slice(nodesIdx, html.indexOf('<!-- USERS VIEW', nodesIdx));
+    check("Nodes page combines Clean IPs, Proxy IPs, Upstream VLESS, Custom Routing, Exit Region", nodesBlock.includes('id="cfg-ips"') && nodesBlock.includes('id="cfg-relay"') && nodesBlock.includes('id="cfg-upstream"') && nodesBlock.includes('id="cfg-custom-routing"') && nodesBlock.includes('id="rp-region-card-nodes"') && nodesBlock.includes('id="rp-region-chips-nodes"'));
+    const drawerIdx = html.indexOf('id="v4-legacy-drawer"');
+    const legacyBlock = html.slice(drawerIdx, html.indexOf('<!-- Floating Save Pill -->', drawerIdx));
+    check("Advanced / Legacy drawer is a collapsed <details> at bottom of Settings", drawerIdx > settingsIdx && html.slice(drawerIdx - 80, drawerIdx).includes("<details") && legacyBlock.includes('id="cfg-nat64"') && legacyBlock.includes('id="cfg-sub-ua"') && legacyBlock.includes('id="api-keys-list"') && legacyBlock.includes('id="cfg-direct-configs"') && legacyBlock.includes('id="cfg-github-repo"') && legacyBlock.includes('id="cfg-auto-update"') && legacyBlock.includes('id="view-advanced"'));
+    check("Settings page has Security, Protocol & Ports, Custom Domain & Backup, Telegram & Appearance", ["v4_sec_security", "v4_sec_proto", "v4_sec_domain", "v4_sec_prefs"].every(k => html.includes('data-i18n="' + k + '"')) && html.includes('id="cfg-pass"') && html.includes('id="cfg-path"') && html.includes('id="cfg-proto"') && html.includes('id="cfg-uuid"') && html.includes('id="cfg-port"') && html.includes('id="cfg-tg-token"') && html.includes('id="theme-selector"') && html.includes('id="import-file"'));
+    check("Dashboard has compact Exit Region card + Origin/Latency mini-card + Quick actions", html.includes('id="rp-region-card"') && html.includes('id="v4-origin-card"') && html.includes('id="net-ip"') && html.includes('id="net-colo"') && html.includes('id="net-loc"') && html.includes('id="net-datetime"') && html.includes('id="ping-results"') && html.includes('id="ping-target"') && html.includes('id="ov-activity-list"'));
+
+    // Version highlights popup retired
+    check("modal-version-update stays in DOM but is suppressed (CSS display:none + retired checkVersionPopup)", html.includes('id="modal-version-update"') && html.includes("#modal-version-update { display:none !important; }") && html.includes("function checkVersionPopup() { /* Reza Panel v4: version highlights popup retired */ }") && !/function checkVersionPopup\(\)[^}]*modal-version-update/.test(html));
+    const overviewBlock = html.slice(html.indexOf('id="view-overview"'), nodesIdx);
+    check("update banner + Force Redeploy moved inside legacy drawer (not on dashboard)", legacyBlock.includes('id="update-alert-banner"') && legacyBlock.includes('id="update-deploy-btn"') && !overviewBlock.includes('id="update-alert-banner"') && !html.slice(0, drawerIdx).includes('id="update-alert-banner"'));
+
+    // JS hooks & inline script syntax
+    check("v4 tab switching JS present (4-tab map, sliding pill idx, back button, legacy aliases)", html.includes("var v4TabView = { dashboard:'overview', users:'users', nodes:'nodes', settings:'settings'") && html.includes("function v4SetActiveTab(") && html.includes("function v4GoBack(") && html.includes("function switchTab(tab)") && html.includes("v4ActiveTab"));
+    check("all legacy JS hook IDs preserved", ["dash-box", "view-title", "ov-active-users", "ov-total-users", "ov-total-traffic", "ov-today-traffic", "ov-active-conns", "ov-activity-list", "rp-region-card", "rp-region-chips", "rp-region-input", "rp-region-apply", "cfg-ips", "cfg-relay", "cfg-nat64", "cfg-custom-routing", "cfg-upstream", "cfg-tg-token", "cfg-tg-chat", "cfg-tg-admin", "cfg-auto-update", "cfg-port", "confirm-modal", "qr-modal", "add-node-url", "linked-nodes-list", "fake-configs-list", "api-key-new", "api-key-value", "tbl-users", "stat-total-users", "user-status-filter", "user-search-input", "disabled-users-panel", "disabled-users-list", "save-status", "toast", "copy-toast", "modal-add-node"].every(id => html.includes('id="' + id + '"')));
+    check("no duplicate element IDs in dashboard HTML document", (() => { const body = dashHtml.slice(dashHtml.indexOf("<body"), dashHtml.indexOf("<script>\n          function parseImportBindings")); const ids = [...body.matchAll(/\bid="([^"${}]+)"/g)].map(m => m[1]); const seen = new Set(); return ids.every(id => { if (seen.has(id)) return false; seen.add(id); return true; }); })());
+    const newHook = html.indexOf("function updateTitle()");
+    check("updateTitle reads v4 active tab (no .nav-item.active dependency)", newHook > 0 && !html.slice(newHook, newHook + 600).includes(".nav-item.active"));
+    check("region card JS generalized for dashboard + nodes copies", html.includes("async function rpRegionApply(btn)") && html.includes("document.querySelectorAll('.rp-region-status')") && html.includes("document.querySelectorAll('.rp-region-chips .rp-chip')"));
+    check("no old purple/indigo palette tokens", !/bg-violet-|text-violet-|bg-indigo-|text-indigo-|bg-purple-|text-purple-|#3B82F6|#8B5CF6/.test(html));
 
     // Inline JS syntax check
     const scripts = [...dashHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]);
