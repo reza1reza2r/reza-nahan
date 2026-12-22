@@ -4370,7 +4370,9 @@ database_id = "YOUR_DATABASE_UUID_FROM_STEP_1"</code></pre>
                     const res = await fetch(url, { cache: 'no-store' });
                     if (res.ok) {
                         const txt = await res.text();
-                        if (txt && txt.length > 0) return txt;
+                        const head = txt.trimStart().slice(0, 120).toLowerCase();
+                        // Guard against captive/maintenance HTML pages being mistaken for JS modules.
+                        if (txt && txt.length > 0 && !head.startsWith("<")) return txt;
                     }
                 } catch (e) {}
             }
