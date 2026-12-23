@@ -189,6 +189,7 @@ export function recordAiFailure(host, port) {
             e.fail = 0;
         }
         AI_RELAY_Q.set(k, e);
+        if (AI_RELAY_Q.size > 2000) AI_RELAY_Q.clear();
     } catch (err) {}
 }
 
@@ -357,6 +358,9 @@ export async function probeRelayOnce(host, port, timeoutMs) {
     try {
         const probePort = port || 443;
         sock = connect({ hostname: host, port: probePort });
+        try {
+            if (sock.closed && typeof sock.closed.catch === "function") sock.closed.catch(() => {});
+        } catch (e) {}
         await withTimeout(sock.opened, PM, "probe-timeout");
         if (!RELAY_TLS_PORTS.has(String(probePort))) return true;
         const hello = buildProbeHello("cloudflare-dns.com");
@@ -374,6 +378,10 @@ export async function probeRelayOnce(host, port, timeoutMs) {
             const b = new Uint8Array(res.value);
             return b.length >= 2 && b[0] === 0x16 && b[1] === 0x03;
         } finally {
+            try {
+                const c = reader.cancel();
+                if (c && typeof c.catch === "function") c.catch(() => {});
+            } catch (e) {}
             try { reader.releaseLock(); } catch (e) {}
         }
     } catch (e) {

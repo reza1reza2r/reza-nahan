@@ -832,6 +832,7 @@ function recordAiFailure(host, port) {
       e.fail = 0;
     }
     AI_RELAY_Q.set(k, e);
+    if (AI_RELAY_Q.size > 2e3) AI_RELAY_Q.clear();
   } catch (err) {
   }
 }
@@ -1021,6 +1022,11 @@ async function probeRelayOnce(host, port, timeoutMs) {
   try {
     const probePort = port || 443;
     sock = connect({ hostname: host, port: probePort });
+    try {
+      if (sock.closed && typeof sock.closed.catch === "function") sock.closed.catch(() => {
+      });
+    } catch (e) {
+    }
     await withTimeout(sock.opened, PM, "probe-timeout");
     if (!RELAY_TLS_PORTS.has(String(probePort))) return true;
     const hello = buildProbeHello("cloudflare-dns.com");
@@ -1041,6 +1047,12 @@ async function probeRelayOnce(host, port, timeoutMs) {
       const b = new Uint8Array(res.value);
       return b.length >= 2 && b[0] === 22 && b[1] === 3;
     } finally {
+      try {
+        const c = reader.cancel();
+        if (c && typeof c.catch === "function") c.catch(() => {
+        });
+      } catch (e) {
+      }
       try {
         reader.releaseLock();
       } catch (e) {
@@ -1364,6 +1376,7 @@ async function preloadIpFlags(cleanIpsList, proxyIpsList) {
         }
       });
     }
+    if (ipGeoCache.size > 5e3) ipGeoCache.clear();
   }
 }
 function getGeoInfo(ip) {
@@ -1930,7 +1943,52 @@ function closeTcpSocketQuietly(socket) {
 }
 function releaseWriterQuietly(writer) {
   try {
-    if (writer && typeof writer.releaseLock === "function") writer.releaseLock();
+    if (writer && typeof writer.releaseLock === "function") {
+      const res = writer.releaseLock();
+      if (res && typeof res.catch === "function") res.catch(() => {
+      });
+    }
+  } catch (e) {
+  }
+}
+function cancelReaderQuietly(reader) {
+  try {
+    if (reader && typeof reader.cancel === "function") {
+      const res = reader.cancel();
+      if (res && typeof res.catch === "function") res.catch(() => {
+      });
+    }
+  } catch (e) {
+  }
+}
+function releaseReaderQuietly(reader) {
+  try {
+    if (reader && typeof reader.releaseLock === "function") {
+      const res = reader.releaseLock();
+      if (res && typeof res.catch === "function") res.catch(() => {
+      });
+    }
+  } catch (e) {
+  }
+}
+function scheduleWaitUntil(ctx, promise) {
+  try {
+    const p = Promise.resolve(promise);
+    p.catch(() => {
+    });
+    if (ctx && typeof ctx.waitUntil === "function") {
+      try {
+        ctx.waitUntil(p);
+      } catch (e) {
+      }
+    }
+  } catch (e) {
+  }
+}
+function guardedD1Flush(ctx, label, makePromise) {
+  try {
+    const p = withTimeout(Promise.resolve().then(makePromise), 8e3, label || "d1-flush");
+    scheduleWaitUntil(ctx, p);
   } catch (e) {
   }
 }
@@ -1982,7 +2040,8 @@ function trackUsage(uuid, bytes, env, ctx) {
       let changedConfig = false;
       if (state.sysConfig.users && state.sysConfig.users.length > 0) {
         state.sysConfig.users.forEach((usr) => {
-          let uId = usr.id.replace(/-/g, "").toLowerCase();
+          if (!usr || typeof usr !== "object") return;
+          let uId = String(usr.id || "").replace(/-/g, "").toLowerCase();
           let sysU = state.sysUsageCache.users[uId];
           if (!usr.isPaused) {
             let reason = null;
@@ -1998,7 +2057,8 @@ function trackUsage(uuid, bytes, env, ctx) {
               usr.disabledReason = reason;
               usr.disabledAt = Date.now();
               changedConfig = true;
-              ctx?.waitUntil(
+              scheduleWaitUntil(
+                ctx,
                 logActivity(
                   env,
                   "User Auto-Disabled",
@@ -2013,7 +2073,8 @@ function trackUsage(uuid, bytes, env, ctx) {
 \u{1F194} <b>ID:</b> <code>${usr.id}</code>
 \u{1F4DD} <b>Reason:</b> ${reason}`;
                 const notifyChatId = state.sysConfig.tgAdminId || state.sysConfig.tgChatId;
-                ctx?.waitUntil(
+                scheduleWaitUntil(
+                  ctx,
                   fetchT(`https://api.telegram.org/bot${state.sysConfig.tgToken}/sendMessage`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -2027,11 +2088,17 @@ function trackUsage(uuid, bytes, env, ctx) {
         });
       }
       if (changedConfig) {
-        ctx?.waitUntil(cachedD1Put(env, "sys_config", JSON.stringify(state.sysConfig)).catch(() => {
-        }));
+        guardedD1Flush(
+          ctx,
+          "sys-config-flush",
+          () => cachedD1Put(env, "sys_config", JSON.stringify(state.sysConfig))
+        );
       }
-      ctx?.waitUntil(cachedD1Put(env, "sys_usage", JSON.stringify(state.sysUsageCache)).catch(() => {
-      }));
+      guardedD1Flush(
+        ctx,
+        "sys-usage-flush",
+        () => cachedD1Put(env, "sys_usage", JSON.stringify(state.sysUsageCache))
+      );
     }
   }
 }
@@ -2052,44 +2119,86 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
   let pendingUpBytes = 0;
   let pendingUpItems = 0;
   let activeClientHash = null;
-  webSocket.addEventListener("close", () => {
-    state.activeConnections--;
-    state.OPEN_WS = Math.max(0, state.OPEN_WS - 1);
-    if (activeClientHash) {
-      let cur = state.activeConns.get(activeClientHash) || 0;
-      if (cur > 0) state.activeConns.set(activeClientHash, cur - 1);
-    }
+  let connSlotHeld = false;
+  let remoteSocket = null;
+  let dataWriter = null;
+  let downReader = null;
+  let isInit = true;
+  let queue = Promise.resolve();
+  let closed = false;
+  let wsCloseAttempted = false;
+  const safeWsClose = () => {
+    if (wsCloseAttempted) return;
+    wsCloseAttempted = true;
     try {
-      const totalConnBytes = connBytesUp + connBytesDown;
-      if (activeClientHash && totalConnBytes > 0) {
-        trackUsage(activeClientHash, totalConnBytes, env, ctx);
-      }
+      if (webSocket && typeof webSocket.close === "function") webSocket.close();
     } catch (e) {
     }
-  });
-  webSocket.addEventListener("error", () => {
-  });
-  let remoteSocket, dataWriter, isInit = true, queue = Promise.resolve();
+  };
+  const safeTrackUsage = (uuid, bytes) => {
+    if (!uuid) return;
+    try {
+      trackUsage(uuid, bytes, env, ctx);
+    } catch (e) {
+    }
+  };
+  const cleanup = (why) => {
+    if (closed) return;
+    closed = true;
+    const writer = dataWriter;
+    dataWriter = null;
+    if (writer) releaseWriterQuietly(writer);
+    const reader = downReader;
+    downReader = null;
+    if (reader) cancelReaderQuietly(reader);
+    const sock = remoteSocket;
+    remoteSocket = null;
+    if (sock) closeTcpSocketQuietly(sock);
+    safeWsClose();
+    state.activeConnections = Math.max(0, (Number(state.activeConnections) || 0) - 1);
+    state.OPEN_WS = Math.max(0, (Number(state.OPEN_WS) || 0) - 1);
+    if (activeClientHash && connSlotHeld) {
+      connSlotHeld = false;
+      try {
+        let cur = state.activeConns.get(activeClientHash) || 0;
+        if (cur > 0) state.activeConns.set(activeClientHash, cur - 1);
+      } catch (e) {
+      }
+    }
+    const totalConnBytes = connBytesUp + connBytesDown;
+    connBytesUp = 0;
+    connBytesDown = 0;
+    if (activeClientHash && totalConnBytes > 0) {
+      safeTrackUsage(activeClientHash, totalConnBytes);
+    }
+  };
+  webSocket.addEventListener("close", () => cleanup("ws-close"));
+  webSocket.addEventListener("error", () => cleanup("ws-error"));
   webSocket.addEventListener("message", (event) => {
+    if (closed) return;
     const size = event.data?.byteLength || 0;
     pendingUpBytes += size;
     pendingUpItems++;
     if (pendingUpBytes > UPSTREAM_QUEUE_MAX_BYTES || pendingUpItems > UPSTREAM_QUEUE_MAX_ITEMS) {
-      try {
-        webSocket.close();
-      } catch (e) {
-      }
+      cleanup("upstream-queue-overflow");
       return;
     }
     queue = queue.then(async () => {
+      if (closed) return;
       pendingUpBytes = Math.max(0, pendingUpBytes - size);
       pendingUpItems = Math.max(0, pendingUpItems - 1);
       try {
         if (isInit) {
           isInit = false;
           const isModeAlpha = await parseSensorData(event.data, wsRelayIdx);
-          if (isModeAlpha) webSocket.send(new Uint8Array([0, 0]));
-        } else if (dataWriter) {
+          if (isModeAlpha && !closed) {
+            try {
+              webSocket.send(new Uint8Array([0, 0]));
+            } catch (e) {
+              cleanup("alpha-ack-send-error");
+            }
+          }
+        } else if (dataWriter && !closed) {
           try {
             await writeSocketWithTimeout(
               remoteSocket,
@@ -2098,21 +2207,15 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
               UPSTREAM_WRITE_TIMEOUT_MS
             );
           } catch (werr) {
-            closeTcpSocketQuietly(remoteSocket);
-            releaseWriterQuietly(dataWriter);
-            dataWriter = null;
-            try {
-              webSocket.close();
-            } catch (e) {
-            }
+            cleanup("upstream-write-error");
             return;
           }
           connBytesUp += event.data?.byteLength || 0;
         }
       } catch (err) {
-        webSocket.close();
+        cleanup("message-handler-error");
       }
-    });
+    }).catch(() => cleanup("queue-error"));
   });
   async function parseSensorData(bufferData, wsRelayIdx2) {
     const view = new Uint8Array(bufferData);
@@ -2126,7 +2229,10 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
         activeProfile = getAllProfiles().find(
           (p) => p.id.replace(/-/g, "").toLowerCase() === activeClientHash
         );
-        if (!activeProfile) return false;
+        if (!activeProfile) {
+          cleanup("profile-not-found");
+          return false;
+        }
         if (configEntry.relayIp) activeProfile = { ...activeProfile, proxyIp: configEntry.relayIp };
       } else {
         let decoded = decodeConfigUuid(clientHash);
@@ -2147,16 +2253,20 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
             (p) => p.id.replace(/-/g, "").toLowerCase() === clientHash
           );
         }
-        if (!activeProfile) return false;
+        if (!activeProfile) {
+          cleanup("profile-not-found");
+          return false;
+        }
         activeClientHash = activeProfile.id.replace(/-/g, "").toLowerCase();
       }
-      trackUsage(activeClientHash, 0, env, ctx);
+      safeTrackUsage(activeClientHash, 0);
       let currentConns = state.activeConns.get(activeClientHash) || 0;
       if (activeProfile && activeProfile.connLimit && currentConns >= activeProfile.connLimit) {
-        webSocket.close();
+        cleanup("conn-limit");
         return isModeAlpha;
       }
       state.activeConns.set(activeClientHash, currentConns + 1);
+      connSlotHeld = true;
       let uTrack = state.uuidUsage.get(activeClientHash) || { connects: 0, last: 0 };
       uTrack.connects++;
       uTrack.last = Date.now();
@@ -2194,11 +2304,17 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
         activeProfile = getAllProfiles().find(
           (p) => p.id.replace(/-/g, "").toLowerCase() === activeClientHash
         );
-        if (!activeProfile) return false;
+        if (!activeProfile) {
+          cleanup("profile-not-found");
+          return false;
+        }
         if (configEntry.relayIp) activeProfile = { ...activeProfile, proxyIp: configEntry.relayIp };
       } else {
         activeProfile = getAllProfiles().find((p) => getTrojanHash(p.id) === clientHashHex);
-        if (!activeProfile) return false;
+        if (!activeProfile) {
+          cleanup("profile-not-found");
+          return false;
+        }
         activeClientHash = activeProfile.id.replace(/-/g, "").toLowerCase();
         if (wsRelayIdx2 >= 0) {
           const effectivePips = getEffectivePips(activeProfile);
@@ -2210,13 +2326,14 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
           }
         }
       }
-      trackUsage(activeClientHash, 0, env, ctx);
+      safeTrackUsage(activeClientHash, 0);
       let currentConns = state.activeConns.get(activeClientHash) || 0;
       if (activeProfile && activeProfile.connLimit && currentConns >= activeProfile.connLimit) {
-        webSocket.close();
+        cleanup("conn-limit");
         return isModeAlpha;
       }
       state.activeConns.set(activeClientHash, currentConns + 1);
+      connSlotHeld = true;
       let uTrack = state.uuidUsage.get(activeClientHash) || { connects: 0, last: 0 };
       uTrack.connects++;
       uTrack.last = Date.now();
@@ -2262,12 +2379,28 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
       } catch (e) {
       }
     }
+    if (closed) return isModeAlpha;
     try {
-      remoteSocket = connect2({ hostname: connectAddr, port: targetPort });
-      await withDeadline(remoteSocket.opened, TCP_OPEN_TIMEOUT_MS, () => closeTcpSocketQuietly(remoteSocket), "direct-open");
+      const directSock = connect2({ hostname: connectAddr, port: targetPort });
+      remoteSocket = directSock;
+      try {
+        if (directSock.closed && typeof directSock.closed.catch === "function") {
+          directSock.closed.catch(() => {
+          });
+        }
+      } catch (e) {
+      }
+      await withDeadline(directSock.opened, TCP_OPEN_TIMEOUT_MS, () => closeTcpSocketQuietly(directSock), "direct-open");
+      if (closed) {
+        closeTcpSocketQuietly(directSock);
+        if (remoteSocket === directSock) remoteSocket = null;
+        return isModeAlpha;
+      }
       activeRelay = null;
       relayConfirmed = false;
     } catch {
+      closeTcpSocketQuietly(remoteSocket);
+      remoteSocket = null;
       let pips = [];
       if (activeProfile && activeProfile.proxyIp) {
         pips = activeProfile.proxyIp.split(/[\r\n,;]+/).map((s) => s.trim()).filter(Boolean);
@@ -2305,23 +2438,40 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
       } catch (e) {
       }
       for (let attempt = 0; attempt < Math.min(tryPips.length, 3); attempt++) {
+        if (closed) return isModeAlpha;
         let currentIndex = (startIndex + attempt) % tryPips.length;
         let currentProxy = tryPips[currentIndex];
         const rkFail = relayKeyOf(currentProxy);
+        let altSock = null;
         try {
           const [altIP0, altPortStr0] = currentProxy.split(":");
           const altPortClean = altPortStr0 ? altPortStr0.split("#")[0].trim() : altPortStr0;
           const altIP = rkFail && rkFail.host ? rkFail.host : altIP0;
-          remoteSocket = connect2({
+          altSock = connect2({
             hostname: altIP,
             port: altPortClean ? Number(altPortClean) : targetPort
           });
-          await withDeadline(remoteSocket.opened, TCP_OPEN_TIMEOUT_MS, () => closeTcpSocketQuietly(remoteSocket), "relay-open");
+          remoteSocket = altSock;
+          try {
+            if (altSock.closed && typeof altSock.closed.catch === "function") {
+              altSock.closed.catch(() => {
+              });
+            }
+          } catch (e) {
+          }
+          await withDeadline(altSock.opened, TCP_OPEN_TIMEOUT_MS, () => closeTcpSocketQuietly(altSock), "relay-open");
+          if (closed) {
+            closeTcpSocketQuietly(altSock);
+            if (remoteSocket === altSock) remoteSocket = null;
+            return isModeAlpha;
+          }
           connected = true;
           relayConfirmed = false;
           activeRelay = rkFail ? { host: rkFail.host, port: rkFail.port, ai: aiEgress } : null;
           break;
         } catch (e) {
+          closeTcpSocketQuietly(altSock || remoteSocket);
+          if (!altSock || remoteSocket === altSock) remoteSocket = null;
           if (rkFail) {
             try {
               if (aiEgress) recordAiFailure(rkFail.host, rkFail.port);
@@ -2332,9 +2482,13 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
         }
       }
       if (!connected) {
-        webSocket.close();
+        cleanup("connect-failed");
         return isModeAlpha;
       }
+    }
+    if (closed || !remoteSocket) {
+      cleanup("connect-cancelled");
+      return isModeAlpha;
     }
     dataWriter = remoteSocket.writable.getWriter();
     if (offset < bufferData.byteLength) {
@@ -2342,57 +2496,69 @@ async function startDataPipe(webSocket, env, ctx, wsRelayIdx) {
       try {
         await writeSocketWithTimeout(remoteSocket, dataWriter, chunk, TCP_WRITE_TIMEOUT_MS);
       } catch (e) {
-        closeTcpSocketQuietly(remoteSocket);
-        releaseWriterQuietly(dataWriter);
-        dataWriter = null;
-        try {
-          webSocket.close();
-        } catch (_) {
-        }
+        cleanup("initial-write-error");
         return isModeAlpha;
       }
       connBytesUp += chunk.byteLength || 0;
     }
-    try {
-      remoteSocket.readable.pipeTo(
-        new WritableStream({
-          write(chunk) {
-            try {
-              connBytesDown += chunk?.byteLength || 0;
-              const n = chunk && chunk.byteLength || 0;
-              if (n > 0 && activeRelay && !relayConfirmed) {
-                relayConfirmed = true;
-                try {
-                  recordRelaySuccess(activeRelay.host, activeRelay.port, true);
-                } catch (e) {
-                }
-                try {
-                  if (activeRelay.ai) recordAiSuccess(activeRelay.host, activeRelay.port);
-                } catch (e) {
-                }
-              }
-            } catch (e) {
-            }
-            try {
-              webSocket.send(chunk);
-            } catch (e) {
-            }
-          },
-          close() {
-          },
-          abort() {
-          }
-        })
-      ).catch(() => {
-      }).finally(() => {
-        closeTcpSocketQuietly(remoteSocket);
-        try {
-          webSocket.close();
-        } catch (e) {
-        }
-      });
-    } catch (e) {
+    if (closed) return isModeAlpha;
+    const pipeSock = remoteSocket;
+    if (pipeSock.closed && typeof pipeSock.closed.then === "function") {
+      try {
+        pipeSock.closed.then(
+          () => cleanup("remote-closed"),
+          () => cleanup("remote-error")
+        );
+      } catch (e) {
+      }
     }
+    (async () => {
+      let reader = null;
+      try {
+        reader = pipeSock.readable.getReader();
+        if (closed) {
+          cancelReaderQuietly(reader);
+          return;
+        }
+        downReader = reader;
+        while (!closed) {
+          const { done, value } = await reader.read();
+          if (done || closed) break;
+          try {
+            connBytesDown += value?.byteLength || 0;
+            const n = value && value.byteLength || 0;
+            if (n > 0 && activeRelay && !relayConfirmed) {
+              relayConfirmed = true;
+              try {
+                recordRelaySuccess(activeRelay.host, activeRelay.port, true);
+              } catch (e) {
+              }
+              try {
+                if (activeRelay.ai) recordAiSuccess(activeRelay.host, activeRelay.port);
+              } catch (e) {
+              }
+            }
+          } catch (e) {
+          }
+          try {
+            if (closed) break;
+            webSocket.send(value);
+          } catch (e) {
+            break;
+          }
+        }
+      } catch (e) {
+      } finally {
+        if (reader) {
+          if (downReader === reader) {
+            downReader = null;
+            cancelReaderQuietly(reader);
+          }
+          releaseReaderQuietly(reader);
+        }
+        cleanup("pipe-end");
+      }
+    })().catch(() => cleanup("pipe-error"));
     return isModeAlpha;
   }
 }

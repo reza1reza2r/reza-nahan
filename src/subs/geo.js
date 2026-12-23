@@ -47,6 +47,7 @@ export async function preloadIpFlags(cleanIpsList, proxyIpsList) {
                 }
             });
         }
+        if (ipGeoCache.size > 5000) ipGeoCache.clear();
     }
 }
 

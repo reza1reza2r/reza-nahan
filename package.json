@@ -7,7 +7,7 @@
     "build": "node --check worker.js src/*.js src/**/*.js",
     "bundle": "esbuild worker.js --bundle --format=esm --target=es2022 --external:cloudflare:* --external:node:* --outfile=worker.bundle.js",
     "portal:assets": "python3 scripts/gen_portal_assets.py",
-    "test": "node tests/portal-check.mjs",
+    "test": "node tests/portal-check.mjs && node tests/leak-check.mjs",
     "dev": "wrangler dev --port 3000 --ip 0.0.0.0",
     "deploy": "wrangler deploy",
     "deploy:cli": "python3 deploy.py",
